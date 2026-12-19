@@ -33,6 +33,75 @@ body { margin: 0; background: var(--paper); }
   border: 1px solid var(--line);
   border-radius: clamp(12px, 1.5vw, 22px);
   background: #eeece5;
+  position: relative;
+  isolation: isolate; /* card-fx (z-index -1) paints above bg, below text */
+}
+
+/* ---- card background icons: data-driven (see card-fx.tsx) ---- */
+.card-fx { position: absolute; top: 8%; right: 4%; height: 62%; aspect-ratio: 1; z-index: -1; pointer-events: none; opacity: 0.28; }
+.card-fx svg { display: block; width: 100%; height: 100%; fill: currentColor; overflow: visible; }
+
+/* wind: turbine speed by band, calm (band 0) = still */
+.fx-spin { transform-origin: 50px 40px; }
+.fx-spin[data-band="1"] { animation: fx-spin 6s linear infinite; }
+.fx-spin[data-band="2"] { animation: fx-spin 2.5s linear infinite; }
+.fx-spin[data-band="3"] { animation: fx-spin 1s linear infinite; }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+
+/* humidity: droplet fill = % */
+.fx-level { transition: transform 1.2s ease; }
+.fx-wave { animation: fx-wave 2.5s linear infinite; }
+@keyframes fx-wave { to { transform: translateX(-25px); } }
+
+/* PM2.5: particle cloud, count by band */
+.fx-float { animation: fx-float 3s ease-in-out infinite alternate; }
+@keyframes fx-float { to { transform: translate(3px, -6px); } }
+
+.fx-origin-c { transform-origin: 50px 50px; }
+
+/* temperature: mercury level, bulb pulse */
+.fx-pulse { transform-origin: 50px 82px; animation: fx-pulse 2.4s ease-in-out infinite alternate; }
+@keyframes fx-pulse { to { transform: scale(1.1); } }
+
+/* heat index: rising haze, speed by band */
+.fx-haze { animation: fx-haze 4s ease-in-out infinite; }
+[data-band="2"] > .fx-haze { animation-duration: 2.5s; }
+[data-band="3"] > .fx-haze { animation-duration: 1.4s; }
+@keyframes fx-haze { 0% { transform: translateY(6px); opacity: 0; } 50% { opacity: 1; } 100% { transform: translateY(-8px); opacity: 0; } }
+
+/* wind direction: arrow points where wind blows, gentle sway */
+.fx-sway { animation: fx-sway 3s ease-in-out infinite alternate; }
+@keyframes fx-sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+
+/* pressure: needle by hPa (980–1040), tiny jitter */
+.fx-jitter { transform-origin: 50px 56px; animation: fx-jitter 0.5s ease-in-out infinite alternate; }
+@keyframes fx-jitter { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+
+/* noise: equaliser height = level, bounce unless quiet */
+.fx-bar { transform-box: fill-box; transform-origin: bottom; }
+[data-band="1"] > .fx-bar, [data-band="2"] > .fx-bar, [data-band="3"] > .fx-bar { animation: fx-bar 0.8s ease-in-out infinite alternate; }
+@keyframes fx-bar { from { transform: scaleY(0.35); } }
+
+/* light: sun rays rotate, length/opacity by W/m²; moon at night */
+.fx-rays { animation: fx-spin 30s linear infinite; }
+
+/* D: colour follows the reading (applies even with animations off) */
+.humid { background: color-mix(in oklab, #e2f0ec, #6fb3a9 calc(var(--i, 0) * 100%)); }
+.aqi-good { background: #b9dfc4; }
+.aqi-sat { background: #d9e8a8; }
+.aqi-mod { background: #f3e08a; }
+.aqi-poor { background: #f2b979; }
+.aqi-vpoor { background: #e98a7a; }
+.aqi-severe { background: #8e3b4a; color: #f8f6f0; }
+.heat-ok { background: #f6d3b8; }
+.heat-caution { background: #f3b48f; }
+.heat-xcaution { background: #ed9a83; }
+.heat-danger { background: #e0705d; }
+.heat-xdanger { background: #9b3b35; color: #f8f6f0; }
+.aqi-severe .reading-copy p, .heat-xdanger .reading-copy p { color: rgba(248, 246, 240, 0.67); }
+
+@media (prefers-reduced-motion: reduce) {
+  .card-fx * { animation: none !important; transition: none !important; }
 }
 
 .reading-value { display: flex; align-items: baseline; gap: clamp(4px, 0.55vw, 10px); white-space: nowrap; }
@@ -194,6 +263,8 @@ body { margin: 0; background: var(--paper); }
   cursor: pointer;
   transition: background 0.15s;
 }
+
+.fx-toggle.off { opacity: 0.45; }
 
 .geo-btn:hover { background: rgba(255, 255, 255, 0.18); }
 

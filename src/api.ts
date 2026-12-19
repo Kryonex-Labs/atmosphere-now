@@ -27,6 +27,7 @@ export type DisplayCard = {
   unit?: string;
   description: string;
   tone: string;
+  intensity?: number; // 0–1, drives card-fx background animation
 };
 
 type CpcbRecord = {
