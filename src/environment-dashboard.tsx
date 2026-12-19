@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   type AirCurrent,
   type DisplayCard,
@@ -9,9 +10,33 @@ import {
 } from "./api";
 import LocationSearch from "./location-search";
 
+type CardKey = "temp" | "heat" | "wind_spd" | "wind_dir" | "humidity" | "pressure" | "noise" | "pm25" | "pm10" | "light";
+
+const ALL_KEYS: CardKey[] = ["temp", "heat", "wind_spd", "wind_dir", "humidity", "pressure", "noise", "pm25", "pm10", "light"];
+
+const GRIDS: Record<string, { label: string; cols: string }> = {
+  auto: { label: "Auto", cols: "" },
+  "5x2": { label: "5 × 2", cols: "repeat(5, 1fr)" },
+  "2x5": { label: "2 × 5", cols: "repeat(2, 1fr)" },
+  "10x1": { label: "10 × 1", cols: "repeat(10, 1fr)" },
+  "1x10": { label: "1 × 10", cols: "1fr" },
+};
+
+const withTransition = (fn: () => void) => {
+  if (!document.startViewTransition) { fn(); return; }
+  document.startViewTransition(() => flushSync(fn));
+};
+
+const PRESETS: Record<string, { label: string; order: CardKey[] }> = {
+  default: { label: "Default", order: ["temp", "heat", "wind_spd", "wind_dir", "humidity", "pressure", "noise", "pm25", "pm10", "light"] },
+  air: { label: "Air Quality", order: ["pm25", "pm10", "humidity", "wind_spd", "wind_dir", "temp", "heat", "pressure", "noise", "light"] },
+  comfort: { label: "Comfort", order: ["heat", "temp", "humidity", "noise", "light", "wind_spd", "wind_dir", "pressure", "pm25", "pm10"] },
+  weather: { label: "Weather", order: ["temp", "wind_spd", "wind_dir", "pressure", "humidity", "heat", "light", "pm25", "pm10", "noise"] },
+};
+
 function Card({ card }: { card: DisplayCard }) {
   return (
-    <article className={`reading-card ${card.tone}`}>
+    <article className={`reading-card ${card.tone}`} style={{ viewTransitionName: card.key } as React.CSSProperties}>
       <div className="reading-value">
         <strong>{card.value}</strong>
         {card.unit && <span>{card.unit}</span>}
@@ -78,6 +103,20 @@ export default function EnvironmentDashboard() {
   const [placeName, setPlaceName] = useState(
     () => new URLSearchParams(window.location.search).get("place") ?? "",
   );
+  const [layout, setLayout] = useState(() => {
+    const l = new URLSearchParams(window.location.search).get("layout") ?? "default";
+    return l in PRESETS ? l : "default";
+  });
+  const [grid, setGrid] = useState(() => {
+    const g = new URLSearchParams(window.location.search).get("grid") ?? "auto";
+    return g in GRIDS ? g : "auto";
+  });
+  const [hidden, setHidden] = useState<Set<CardKey>>(() => {
+    const h = new URLSearchParams(window.location.search).get("hide") ?? "";
+    const valid = new Set<string>(ALL_KEYS);
+    return new Set(h.split(",").filter((k): k is CardKey => valid.has(k)));
+  });
+  const [showVisibility, setShowVisibility] = useState(false);
   const coordsRef = useRef(coords);
   const micLevel = useMicLevel();
 
@@ -212,156 +251,94 @@ export default function EnvironmentDashboard() {
     return `${label === "PM2.5" ? "Fine" : "Coarse"} particulate · ~45 km grid`;
   };
 
-  const cards: DisplayCard[] = readings
-    ? [
-        {
-          label: "Temperature",
-          value: Math.round(readings.weather.temperature_2m).toString(),
-          unit: "°C",
-          description: "Air at 2m · ~11 km grid",
-          tone: "sun",
-        },
-        {
-          label: "Heat index",
-          value: Math.round(readings.weather.apparent_temperature).toString(),
-          unit: "°C",
-          description: "Feels-like · ~11 km grid",
-          tone: "coral",
-        },
-        {
-          label: "Wind speed",
-          value: Math.round(readings.weather.wind_speed_10m).toString(),
-          unit: "km/h",
-          description: "At 10m · ~11 km grid",
-          tone: "sky",
-        },
-        {
-          label: "Wind direction",
-          value: windDirection(readings.weather.wind_direction_10m),
-          description: `${Math.round(readings.weather.wind_direction_10m)}° from north · ~11 km grid`,
-          tone: "mist",
-        },
-        {
-          label: "Humidity",
-          value: Math.round(readings.weather.relative_humidity_2m).toString(),
-          unit: "%",
-          description: "Relative humidity · ~11 km grid",
-          tone: "aqua",
-        },
-        {
-          label: "Air pressure",
-          value: Math.round(readings.weather.surface_pressure).toString(),
-          unit: "hPa",
-          description: "Surface pressure · ~11 km grid",
-          tone: "stone",
-        },
-        {
-          label: "Noise",
-          value: micLevel !== null ? micLevel.toString() : "—",
-          unit: micLevel !== null ? "~dB" : undefined,
-          description:
-            micLevel !== null ? "Device mic · 0 m" : "Microphone access needed",
-          tone: "ink",
-        },
-        {
-          label: "PM2.5",
-          value: readings.air.pm2_5.toFixed(1),
-          unit: "µg/m³",
-          description: pmDesc("PM2.5"),
-          tone: "mint",
-        },
-        {
-          label: "PM10",
-          value: readings.air.pm10.toFixed(1),
-          unit: "µg/m³",
-          description: pmDesc("PM10"),
-          tone: "sage",
-        },
-        {
-          label: "Light intensity",
-          value: Math.round(readings.weather.shortwave_radiation).toString(),
-          unit: "W/m²",
-          description: "Solar radiation · ~11 km grid",
-          tone: "gold",
-        },
-      ]
-    : [
-        {
-          label: "Temperature",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "sun",
-        },
-        {
-          label: "Heat index",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "coral",
-        },
-        {
-          label: "Wind speed",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "sky",
-        },
-        {
-          label: "Wind direction",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "mist",
-        },
-        {
-          label: "Humidity",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "aqua",
-        },
-        {
-          label: "Air pressure",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "stone",
-        },
-        {
-          label: "Noise",
-          value: micLevel !== null ? micLevel.toString() : "—",
-          unit: micLevel !== null ? "~dB" : undefined,
-          description:
-            micLevel !== null ? "Device mic · 0 m" : "Microphone access needed",
-          tone: "ink",
-        },
-        {
-          label: "PM2.5",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "mint",
-        },
-        {
-          label: "PM10",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "sage",
-        },
-        {
-          label: "Light intensity",
-          value: "—",
-          description: "Waiting for local conditions",
-          tone: "gold",
-        },
-      ];
+  const wait = "Waiting for local conditions";
+  const r = readings;
+  const cardMap: Record<CardKey, DisplayCard> = {
+    temp: { key: "temp", label: "Temperature", value: r ? Math.round(r.weather.temperature_2m).toString() : "—", unit: "°C", description: "Air at 2m · ~11 km grid", tone: "sun" },
+    heat: { key: "heat", label: "Heat index", value: r ? Math.round(r.weather.apparent_temperature).toString() : "—", unit: "°C", description: r ? "Feels-like · ~11 km grid" : wait, tone: "coral" },
+    wind_spd: { key: "wind_spd", label: "Wind speed", value: r ? Math.round(r.weather.wind_speed_10m).toString() : "—", unit: "km/h", description: r ? "At 10m · ~11 km grid" : wait, tone: "sky" },
+    wind_dir: { key: "wind_dir", label: "Wind direction", value: r ? windDirection(r.weather.wind_direction_10m) : "—", description: r ? `${Math.round(r.weather.wind_direction_10m)}° from north · ~11 km grid` : wait, tone: "mist" },
+    humidity: { key: "humidity", label: "Humidity", value: r ? Math.round(r.weather.relative_humidity_2m).toString() : "—", unit: "%", description: r ? "Relative humidity · ~11 km grid" : wait, tone: "aqua" },
+    pressure: { key: "pressure", label: "Air pressure", value: r ? Math.round(r.weather.surface_pressure).toString() : "—", unit: "hPa", description: r ? "Surface pressure · ~11 km grid" : wait, tone: "stone" },
+    noise: { key: "noise", label: "Noise", value: micLevel !== null ? micLevel.toString() : "—", unit: micLevel !== null ? "~dB" : undefined, description: micLevel !== null ? "Device mic · 0 m" : "Microphone access needed", tone: "ink" },
+    pm25: { key: "pm25", label: "PM2.5", value: r ? r.air.pm2_5.toFixed(1) : "—", unit: "µg/m³", description: r ? pmDesc("PM2.5") : wait, tone: "mint" },
+    pm10: { key: "pm10", label: "PM10", value: r ? r.air.pm10.toFixed(1) : "—", unit: "µg/m³", description: r ? pmDesc("PM10") : wait, tone: "sage" },
+    light: { key: "light", label: "Light intensity", value: r ? Math.round(r.weather.shortwave_radiation).toString() : "—", unit: "W/m²", description: r ? "Solar radiation · ~11 km grid" : wait, tone: "gold" },
+  };
+  const cards = PRESETS[layout].order.filter((k) => !hidden.has(k)).map((k) => cardMap[k]);
+
+  const syncUrl = useCallback((key: string, val: string, fallback: string) => {
+    const url = new URL(window.location.href);
+    if (val === fallback) url.searchParams.delete(key);
+    else url.searchParams.set(key, val);
+    history.replaceState(null, "", url);
+  }, []);
+
+  const handleLayout = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value;
+    withTransition(() => { setLayout(val); syncUrl("layout", val, "default"); });
+  }, [syncUrl]);
+
+  const handleGrid = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value;
+    withTransition(() => { setGrid(val); syncUrl("grid", val, "auto"); });
+  }, [syncUrl]);
+
+  const toggleCard = useCallback((key: CardKey) => {
+    withTransition(() => {
+      setHidden((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key); else next.add(key);
+        const url = new URL(window.location.href);
+        if (next.size === 0) url.searchParams.delete("hide");
+        else url.searchParams.set("hide", [...next].join(","));
+        history.replaceState(null, "", url);
+        return next;
+      });
+    });
+  }, []);
+
+  const gridStyle = grid !== "auto" ? { gridTemplateColumns: GRIDS[grid].cols } : undefined;
 
   return (
     <>
       <nav className="top-bar">
         <h1 className="top-bar-title">Atmosphere Now</h1>
+        <div className="nav-controls">
+          <select className="layout-select" value={layout} onChange={handleLayout} aria-label="Card layout">
+            {Object.entries(PRESETS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </select>
+          <select className="layout-select" value={grid} onChange={handleGrid} aria-label="Grid shape">
+            {Object.entries(GRIDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </select>
+          <div className="visibility-toggle" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setShowVisibility(false); }}>
+            <button className="geo-btn" onClick={() => setShowVisibility((v) => !v)} title="Show/hide cards" aria-label="Show/hide cards">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <circle cx="8" cy="8" r="2" /><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />
+              </svg>
+            </button>
+            {showVisibility && (
+              <ul className="visibility-menu">
+                {ALL_KEYS.map((k) => (
+                  <li key={k}>
+                    <button onClick={() => toggleCard(k)}>
+                      <span className={`vis-check ${hidden.has(k) ? "off" : ""}`}>{hidden.has(k) ? "○" : "●"}</span>
+                      {cardMap[k].label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
         <LocationSearch
           onSelect={handleLocationSelect}
           onGeolocate={handleGeolocate}
         />
       </nav>
-      <main className="screen-grid" aria-label="Current environmental readings">
+      <main className="screen-grid" style={gridStyle} aria-label="Current environmental readings">
         {cards.map((card) => (
-          <Card card={card} key={card.label} />
+          <Card card={card} key={card.key} />
         ))}
       </main>
     </>

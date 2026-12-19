@@ -21,6 +21,7 @@ export type Readings = {
 };
 
 export type DisplayCard = {
+  key: string;
   label: string;
   value: string;
   unit?: string;
