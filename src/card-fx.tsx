@@ -80,7 +80,7 @@ export default function CardFx({ kind, i, band }: { kind: string; i: number; ban
       <svg viewBox="0 0 100 100">
         <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="3" />
         <text x="50" y="18" textAnchor="middle" fontSize="11" fontWeight="700">N</text>
-        <g className="fx-level fx-origin-c" style={{ transform: `rotate(${i * 360 + 180}deg)` }}>
+        <g className="fx-level fx-origin-c" style={{ transform: `rotate(${Math.round(i * 8) * 45 + 180}deg)` }}>
           <g className="fx-sway fx-origin-c"><path d="M50 18 L63 62 L50 53 L37 62 Z" /></g>
         </g>
       </svg>

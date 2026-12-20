@@ -69,7 +69,7 @@ body { margin: 0; background: var(--paper); }
 [data-band="3"] > .fx-haze { animation-duration: 1.4s; }
 @keyframes fx-haze { 0% { transform: translateY(6px); opacity: 0; } 50% { opacity: 1; } 100% { transform: translateY(-8px); opacity: 0; } }
 
-/* wind direction: arrow points where wind blows, gentle sway */
+/* wind direction: arrow points where wind blows TO, snapped to 8-point label, gentle sway */
 .fx-sway { animation: fx-sway 3s ease-in-out infinite alternate; }
 @keyframes fx-sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 
